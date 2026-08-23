@@ -7,6 +7,7 @@
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Pango from 'gi://Pango';
 import St from 'gi://St';
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -41,6 +42,9 @@ import {
 const REFRESH_INTERVAL_SECONDS = 5;
 const BACKGROUND_SCAN_INTERVAL_SECONDS = 300;
 const PLACEHOLDER = '--' as const;
+// Cap the Nearby Networks list to a fraction of the monitor height so a busy
+// scan (many APs) scrolls internally instead of squeezing/overflowing the popup.
+const NEARBY_LIST_MAX_HEIGHT_FRACTION = 0.5;
 // WiFi 7 theoretical max: 320 MHz, MCS 13 (4096-QAM 5/6), 4×4 MIMO, GI 0.8µs.
 // Speed bar uses logarithmic scale so real-world values fill the gauge meaningfully.
 const MAX_SPEED_MBPS = 5760;
@@ -131,6 +135,7 @@ export default class WifiSignalPlusExtension extends Extension {
     private accessPointsUpdatePending = false;
     private nearbySeparator: PopupMenu.PopupSeparatorMenuItem | null = null;
     private nearbySection: PopupMenu.PopupMenuSection | null = null;
+    private nearbyScrollView: St.ScrollView | null = null;
     private nearbyItems: NearbyNetworkCard[] = [];
     private nearbyUpdatePending = false;
     private currentConnectedSsid: string | undefined;
@@ -187,6 +192,7 @@ export default class WifiSignalPlusExtension extends Extension {
         this.accessPointsUpdatePending = false;
         this.nearbySeparator = null;
         this.nearbySection = null;
+        this.nearbyScrollView = null;
         this.nearbyItems = [];
         this.refreshPending = false;
         this.nearbyUpdatePending = false;
@@ -228,6 +234,7 @@ export default class WifiSignalPlusExtension extends Extension {
             this.isMenuOpen = isOpen;
             if (isOpen) {
                 this.stopBackgroundScanTimer();
+                this.updateNearbyScrollHeight();
                 this.scheduleRefresh();
             } else {
                 this.startBackgroundScanTimer();
@@ -265,6 +272,40 @@ export default class WifiSignalPlusExtension extends Extension {
 
         this.nearbySection = new PopupMenu.PopupMenuSection();
         menu.addMenuItem(this.nearbySection);
+        this.wrapNearbySectionInScrollView();
+    }
+
+    // The section is added via addMenuItem() above so the parent menu keeps
+    // managing it normally; only its already-placed actor is moved into a
+    // ScrollView so a long AP list scrolls instead of overflowing the popup.
+    private wrapNearbySectionInScrollView(): void {
+        if (!this.nearbySection) return;
+
+        const sectionActor = this.nearbySection.actor;
+        const parent = sectionActor.get_parent();
+        const index = parent?.get_children().indexOf(sectionActor) ?? -1;
+        if (!parent || index === -1) return;
+
+        this.nearbyScrollView = new St.ScrollView({
+            style_class: 'wifi-nearby-scroll',
+            hscrollbar_policy: St.PolicyType.NEVER,
+            vscrollbar_policy: St.PolicyType.AUTOMATIC,
+            overlay_scrollbars: true,
+        });
+
+        parent.remove_child(sectionActor);
+        this.nearbyScrollView.child = sectionActor;
+        parent.insert_child_at_index(this.nearbyScrollView, index);
+    }
+
+    private updateNearbyScrollHeight(): void {
+        if (!this.nearbyScrollView) return;
+
+        const monitor = Main.layoutManager.primaryMonitor;
+        if (!monitor) return;
+
+        const maxHeight = Math.round(monitor.height * NEARBY_LIST_MAX_HEIGHT_FRACTION);
+        this.nearbyScrollView.set_style(`max-height: ${maxHeight}px;`);
     }
 
     private addConnectionHeader(menu: PopupMenu.PopupMenu): void {
@@ -768,6 +809,7 @@ export default class WifiSignalPlusExtension extends Extension {
             x_expand: true,
             y_align: Clutter.ActorAlign.CENTER,
         });
+        ssidLabel.clutter_text.set_ellipsize(Pango.EllipsizeMode.END);
         headerBox.add_child(ssidLabel);
 
         const metricsBox = this.createCardMetrics(bestAp, apCount);
@@ -877,6 +919,7 @@ export default class WifiSignalPlusExtension extends Extension {
             style_class: 'wifi-nearby-ap-bssid',
             y_align: Clutter.ActorAlign.CENTER,
         });
+        bssidLabel.clutter_text.set_ellipsize(Pango.EllipsizeMode.END);
         infoRow.add_child(bssidLabel);
 
         const detailParts: string[] = [];
@@ -892,6 +935,7 @@ export default class WifiSignalPlusExtension extends Extension {
             x_expand: true,
             y_align: Clutter.ActorAlign.CENTER,
         });
+        detailsLabel.clutter_text.set_ellipsize(Pango.EllipsizeMode.END);
         infoRow.add_child(detailsLabel);
 
         if ((ap.maxBitrate as number) > 0) {

@@ -34,6 +34,7 @@
 .wifi-signal-plus-popup {
     padding: 12px;
     min-width: 320px;
+    max-width: 420px;
 }
 
 .wifi-popup-section {
