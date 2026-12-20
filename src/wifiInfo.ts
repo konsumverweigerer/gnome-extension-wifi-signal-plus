@@ -81,7 +81,9 @@ export class WifiInfoService {
         this.generationMap.clear();
     }
 
-    watchDeviceSignals(callback: () => void): void {
+    // onGenerations is separate from callback because callback may request a
+    // scan, and each finished scan reports generations again.
+    watchDeviceSignals(callback: () => void, onGenerations: () => void): void {
         this.unwatchDeviceSignals();
 
         const device = this.findWifiDevice();
@@ -91,8 +93,10 @@ export class WifiInfoService {
         this.deviceSignalIds = [
             device.connect('state-changed', () => callback()),
             device.connect('notify::active-access-point', () => callback()),
-            device.connect('notify::last-scan', () => this.onScanCompleted()),
+            device.connect('notify::last-scan', () => this.refreshGenerationMap(device, onGenerations)),
         ];
+
+        this.refreshGenerationMap(device, onGenerations);
     }
 
     unwatchDeviceSignals(): void {
@@ -243,17 +247,18 @@ export class WifiInfoService {
         return null;
     }
 
-    private onScanCompleted(): void {
-        const device = this.findWifiDevice();
-        if (!device) return;
-
+    private refreshGenerationMap(device: NM.DeviceWifi, onGenerations: () => void): void {
         const interfaceName = device.get_iface();
         if (!interfaceName) return;
 
-        this.executeIwScanDump(interfaceName);
+        this.executeIwScanDump(interfaceName).then(freshMap => {
+            if (freshMap.size === 0 || this.watchedDevice !== device) return;
+            this.generationMap = freshMap;
+            onGenerations();
+        });
     }
 
-    private async executeIwScanDump(interfaceName: string): Promise<void> {
+    private async executeIwScanDump(interfaceName: string): Promise<Map<string, WifiGeneration>> {
         try {
             const proc = Gio.Subprocess.new(
                 ['iw', 'dev', interfaceName, 'scan', 'dump'],
@@ -261,14 +266,13 @@ export class WifiInfoService {
             );
             const [stdout] = await proc.communicate_utf8_async(null, null);
             if (proc.get_successful() && stdout) {
-                const freshMap = parseIwScanDump(stdout);
-                if (freshMap.size > 0) {
-                    this.generationMap = freshMap;
-                }
+                return parseIwScanDump(stdout);
             }
         } catch {
             // iw scan dump not available or insufficient permissions - graceful degradation
         }
+
+        return new Map();
     }
 
     private async buildConnectedInfo(

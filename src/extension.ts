@@ -152,10 +152,13 @@ export default class WifiSignalPlusExtension extends Extension {
                 if (epoch !== this.enableEpoch) return;
                 if (!this.wifiService) return;
                 this.wifiService.requestScan();
-                this.wifiService.watchDeviceSignals(() => {
-                    this.wifiService?.requestScan();
-                    this.scheduleRefresh();
-                });
+                this.wifiService.watchDeviceSignals(
+                    () => {
+                        this.wifiService?.requestScan();
+                        this.scheduleRefresh();
+                    },
+                    () => this.scheduleRefresh()
+                );
                 this.createIndicator();
                 this.scheduleRefresh();
                 this.startRefreshTimer();
