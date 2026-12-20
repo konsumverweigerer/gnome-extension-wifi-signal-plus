@@ -146,9 +146,12 @@ export class WifiInfoService {
         if (!wifiDevice) return [];
 
         const accessPoints = wifiDevice.get_access_points();
+        const lastScanSec = wifiDevice.get_last_scan() / 1000;
         const bestByBssid = new Map<string, ScannedNetwork>();
 
         for (const ap of accessPoints) {
+            if (isStaleAccessPoint(ap, lastScanSec)) continue;
+
             const apSsid = this.decodeSsid(ap.get_ssid());
             if (apSsid !== ssid) continue;
 
