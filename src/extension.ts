@@ -123,7 +123,13 @@ export default class WifiSignalPlusExtension extends Extension {
     private readonly signalHistory: number[] = [];
     private readonly menuItems = new Map<
         MenuItemId,
-        { item: PopupMenu.PopupBaseMenuItem; label: St.Label; value: St.Label; barFill?: St.Widget }
+        {
+            item: PopupMenu.PopupBaseMenuItem;
+            label: St.Label;
+            value: St.Label;
+            barFill?: St.Widget;
+            barPercent?: number;
+        }
     >();
     private headerSsidLabel: St.Label | null = null;
     private headerGenerationLabel: St.Label | null = null;
@@ -397,6 +403,13 @@ export default class WifiSignalPlusExtension extends Extension {
             });
             barFill = new St.Widget({ style_class: 'wifi-bar-fill' });
             barTrack.add_child(barFill);
+            // The track has no width until the menu is first laid out.
+            barTrack.connect('notify::allocation', () => {
+                const percent = this.menuItems.get(id)?.barPercent;
+                if (percent !== undefined && barTrack.width > 0) {
+                    this.menuItems.get(id)?.barFill?.set_width(Math.round((percent / 100) * barTrack.width));
+                }
+            });
             box.add_child(barTrack);
 
             item.add_child(box);
@@ -488,6 +501,7 @@ export default class WifiSignalPlusExtension extends Extension {
         entry.value.set_text(value);
 
         if (entry.barFill !== undefined && barPercent !== undefined) {
+            entry.barPercent = barPercent;
             const trackWidth = entry.barFill.get_parent()?.width ?? 0;
             if (trackWidth > 0) {
                 entry.barFill.set_width(Math.round((barPercent / 100) * trackWidth));
