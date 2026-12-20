@@ -71,7 +71,7 @@ interface GenerationDetectionResult {
 }
 
 export function parseIwLinkOutput(iwOutput: string): IwLinkInfo {
-    if (!iwOutput || iwOutput.includes('Not connected')) {
+    if (!iwOutput || iwOutput.trimStart().startsWith('Not connected')) {
         return createEmptyIwLinkInfo();
     }
 

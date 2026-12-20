@@ -73,6 +73,14 @@ describe('parseIwLinkOutput', () => {
         expect(result.generation).toBe(WIFI_GENERATIONS.UNKNOWN);
     });
 
+    it('should parse a link whose SSID contains "Not connected"', () => {
+        const result = parseIwLinkOutput(
+            'Connected to aa:bb:cc:dd:ee:ff (on wlan0)\n\tSSID: Not connected\n\tfreq: 5180'
+        );
+
+        expect(result.ssid).toBe('Not connected');
+    });
+
     it('should return a frozen result', () => {
         const result = parseIwLinkOutput('Connected to 00:00:00:00:00:00 (on wlan0)');
         expect(Object.isFrozen(result)).toBe(true);
