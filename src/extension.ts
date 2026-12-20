@@ -176,6 +176,7 @@ export default class WifiSignalPlusExtension extends Extension {
     }
 
     disable(): void {
+        this.enableEpoch++;
         this.stopBackgroundScanTimer();
         this.stopRefreshTimer();
         this.wifiService?.unwatchDeviceSignals();
@@ -204,6 +205,7 @@ export default class WifiSignalPlusExtension extends Extension {
         this.nearbyScrollView = null;
         this.nearbyItems = [];
         this.refreshPending = false;
+        this.refreshQueued = false;
         this.nearbyUpdatePending = false;
         this.currentConnectedSsid = undefined;
         this.currentConnectedBssid = undefined;
@@ -525,6 +527,7 @@ export default class WifiSignalPlusExtension extends Extension {
     }
 
     private refreshPending = false;
+    private refreshQueued = false;
 
     private scheduleRefresh(): void {
         this.refresh().catch(e => {
@@ -533,12 +536,17 @@ export default class WifiSignalPlusExtension extends Extension {
     }
 
     private async refresh(): Promise<void> {
-        if (!this.wifiService || !this.label || this.refreshPending) return;
+        if (!this.wifiService || !this.label) return;
+        if (this.refreshPending) {
+            this.refreshQueued = true;
+            return;
+        }
 
+        const epoch = this.enableEpoch;
         this.refreshPending = true;
         try {
             const info = await this.wifiService.getConnectionInfo();
-            if (!this.wifiService) return;
+            if (epoch !== this.enableEpoch || !this.wifiService) return;
 
             this.currentConnectedSsid = isConnected(info) ? info.ssid : undefined;
             this.currentConnectedBssid = isConnected(info) ? info.bssid : undefined;
@@ -550,7 +558,13 @@ export default class WifiSignalPlusExtension extends Extension {
                 await this.updateNearbyNetworks();
             }
         } finally {
-            this.refreshPending = false;
+            if (epoch === this.enableEpoch) {
+                this.refreshPending = false;
+                if (this.refreshQueued) {
+                    this.refreshQueued = false;
+                    this.scheduleRefresh();
+                }
+            }
         }
     }
 
