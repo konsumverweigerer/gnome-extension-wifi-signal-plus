@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
     parseIwLinkOutput,
+    getSecurityProtocolFromFlags,
     parseIwScanDump,
     createEmptyIwLinkInfo,
     WIFI_GENERATIONS,
@@ -707,5 +708,26 @@ describe('getSpeedQuality', () => {
 
     it('should return Excellent for 2400 Mbit/s', () => {
         expect(getSpeedQuality(asBitrateMbps(2400))).toBe('Excellent');
+    });
+});
+
+describe('getSecurityProtocolFromFlags', () => {
+    it('reports WEP when only the privacy flag is set', () => {
+        expect(getSecurityProtocolFromFlags(0x1, 0, 0)).toBe('WEP');
+    });
+
+    it('reports Open without privacy flag and key management', () => {
+        expect(getSecurityProtocolFromFlags(0, 0, 0)).toBe('Open');
+    });
+
+    it.each([
+        [0, 0x400, 'WPA3'],
+        [0, 0x200, 'WPA2-Enterprise'],
+        [0, 0x100, 'WPA2'],
+        [0x200, 0, 'WPA-Enterprise'],
+        [0x100, 0, 'WPA'],
+        [0, 0x800, 'Unknown'],
+    ])('maps wpa=%i rsn=%i to %s', (wpa, rsn, expected) => {
+        expect(getSecurityProtocolFromFlags(0x1, wpa, rsn)).toBe(expected);
     });
 });

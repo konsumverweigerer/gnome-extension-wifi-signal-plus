@@ -67,6 +67,7 @@ export const SECURITY_PROTOCOLS = [
     'WPA2',
     'WPA-Enterprise',
     'WPA',
+    'WEP',
     'Open',
     'Unknown',
 ] as const;

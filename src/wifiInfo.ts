@@ -9,7 +9,7 @@ import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import NM from 'gi://NM';
 
-import { parseIwLinkOutput, parseIwScanDump, createEmptyIwLinkInfo, WIFI_GENERATIONS } from './wifiGeneration.js';
+import { parseIwLinkOutput, parseIwScanDump, createEmptyIwLinkInfo, getSecurityProtocolFromFlags, WIFI_GENERATIONS } from './wifiGeneration.js';
 import {
     type WifiConnectionInfo,
     type ConnectedInfo,
@@ -362,47 +362,8 @@ function frequencyToBand(frequency: FrequencyMHz): FrequencyBand {
     return 'Unknown';
 }
 
-const AP_SECURITY = {
-    NONE: 0x0,
-    KEY_MGMT_PSK: 0x100,
-    KEY_MGMT_802_1X: 0x200,
-    KEY_MGMT_SAE: 0x400,
-} as const;
-
 function getSecurityProtocol(ap: NM.AccessPoint): SecurityProtocol {
-    const wpaFlags = ap.get_wpa_flags();
-    const rsnFlags = ap.get_rsn_flags();
-
-    const protocols = detectSecurityProtocols(wpaFlags, rsnFlags);
-
-    if (protocols.length === 0) {
-        const isOpen = wpaFlags === AP_SECURITY.NONE && rsnFlags === AP_SECURITY.NONE;
-        return isOpen ? 'Open' : 'Unknown';
-    }
-
-    return protocols[0];
-}
-
-function detectSecurityProtocols(wpaFlags: number, rsnFlags: number): SecurityProtocol[] {
-    const protocols: SecurityProtocol[] = [];
-
-    if (rsnFlags & AP_SECURITY.KEY_MGMT_SAE) {
-        protocols.push('WPA3');
-    }
-
-    if (rsnFlags & AP_SECURITY.KEY_MGMT_802_1X) {
-        protocols.push('WPA2-Enterprise');
-    } else if (rsnFlags & AP_SECURITY.KEY_MGMT_PSK) {
-        protocols.push('WPA2');
-    }
-
-    if (wpaFlags & AP_SECURITY.KEY_MGMT_802_1X && !protocols.includes('WPA2-Enterprise')) {
-        protocols.push('WPA-Enterprise');
-    } else if (wpaFlags & AP_SECURITY.KEY_MGMT_PSK) {
-        protocols.push('WPA');
-    }
-
-    return protocols;
+    return getSecurityProtocolFromFlags(ap.get_flags(), ap.get_wpa_flags(), ap.get_rsn_flags());
 }
 
 export function getSignalQuality(signalStrength: SignalDbm | null): SignalQuality {

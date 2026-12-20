@@ -14,6 +14,7 @@ import {
     type BitrateMbps,
     type SignalDbm,
     type FrequencyMHz,
+    type SecurityProtocol,
     WIFI_GENERATIONS,
     IEEE_STANDARDS,
     GENERATION_CSS_CLASSES,
@@ -348,4 +349,26 @@ const GENERATION_ICON_FILENAMES: Record<WifiGeneration, string | null> = {
 
 export function getGenerationIconFilename(generation: WifiGeneration): string | null {
     return GENERATION_ICON_FILENAMES[generation];
+}
+
+// NM80211ApFlags and NM80211ApSecurityFlags
+const AP_FLAG_PRIVACY = 0x1;
+const KEY_MGMT_PSK = 0x100;
+const KEY_MGMT_802_1X = 0x200;
+const KEY_MGMT_SAE = 0x400;
+
+export function getSecurityProtocolFromFlags(
+    apFlags: number,
+    wpaFlags: number,
+    rsnFlags: number
+): SecurityProtocol {
+    if (rsnFlags & KEY_MGMT_SAE) return 'WPA3';
+    if (rsnFlags & KEY_MGMT_802_1X) return 'WPA2-Enterprise';
+    if (rsnFlags & KEY_MGMT_PSK) return 'WPA2';
+    if (wpaFlags & KEY_MGMT_802_1X) return 'WPA-Enterprise';
+    if (wpaFlags & KEY_MGMT_PSK) return 'WPA';
+    if (wpaFlags === 0 && rsnFlags === 0) {
+        return apFlags & AP_FLAG_PRIVACY ? 'WEP' : 'Open';
+    }
+    return 'Unknown';
 }
