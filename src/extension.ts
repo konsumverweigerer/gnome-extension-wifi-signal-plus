@@ -286,12 +286,19 @@ export default class WifiSignalPlusExtension extends Extension {
         const index = parent?.get_children().indexOf(sectionActor) ?? -1;
         if (!parent || index === -1) return;
 
+        // Non-overlay: an overlay scrollbar's hit region floats on top of the
+        // row content, so drag/click events meant for it land on the row
+        // underneath instead. Reserving a real column keeps the two targets
+        // disjoint so both are independently clickable.
         this.nearbyScrollView = new St.ScrollView({
             style_class: 'wifi-nearby-scroll',
+            x_expand: true,
             hscrollbar_policy: St.PolicyType.NEVER,
             vscrollbar_policy: St.PolicyType.AUTOMATIC,
-            overlay_scrollbars: true,
+            overlay_scrollbars: false,
         });
+
+        this.nearbyScrollView.clip_to_allocation = true;
 
         parent.remove_child(sectionActor);
         this.nearbyScrollView.child = sectionActor;
