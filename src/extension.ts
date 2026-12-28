@@ -784,6 +784,16 @@ export default class WifiSignalPlusExtension extends Extension {
         card.menu.connect('open-state-changed', (_menu: PopupMenu.PopupSubMenu, isOpen: boolean): undefined => {
             barTrack.visible = !isOpen;
         });
+        // Nesting this accordion inside our own outer ScrollView (see
+        // wrapNearbySectionInScrollView) sits outside the layout path
+        // PopupSubMenu's own height-easing normally reflows through, so
+        // later cards can end up painted over the still-growing/shrinking
+        // submenu instead of being pushed down. Force a fresh layout pass on
+        // the wrapper on every frame of the height animation so it keeps
+        // picking up the current content height.
+        card.menu.actor.connect('notify::height', (): undefined => {
+            this.nearbyScrollView?.queue_relayout();
+        });
 
         for (const ap of allAps) {
             const row = this.createApRow(ap);
